@@ -1,0 +1,1 @@
+/root/gem5/build/X86/gem5.opt --outdir=/root/smar_project/results/gem5_matrix/random_2KiB_lru /root/smar_project/gem5_smar.py /root/smar_project/benchmark_suite --policy lru --size 2KiB --workload random

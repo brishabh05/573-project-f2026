@@ -1,0 +1,388 @@
+diff --git a/src/mem/cache/replacement_policies/ReplacementPolicies.py b/src/mem/cache/replacement_policies/ReplacementPolicies.py
+index 47eaabf..79e574d 100644
+--- a/src/mem/cache/replacement_policies/ReplacementPolicies.py
++++ b/src/mem/cache/replacement_policies/ReplacementPolicies.py
+@@ -79,6 +79,19 @@ class LRURP(BaseReplacementPolicy):
+     cxx_header = "mem/cache/replacement_policies/lru_rp.hh"
+ 
+ 
++class SMARRP(BaseReplacementPolicy):
++    type = "SMARRP"
++    cxx_class = "gem5::replacement_policy::SMAR"
++    cxx_header = "mem/cache/replacement_policies/smar_rp.hh"
++    line_size = Param.Unsigned(64, "Cache line bytes")
++    tracker_entries = Param.Unsigned(16, "Number of stream entries")
++    confidence = Param.Unsigned(3, "Minimum stride confidence (1-7)")
++    distance = Param.Unsigned(4, "Minimum lag in strides")
++    timeout = Param.Unsigned(128, "Stream expiration in demand accesses")
++    max_stride = Param.Unsigned(64, "Maximum stride in cache lines")
++    enabled = Param.Bool(True, "Enable spatial overrides; false is LRU ablation")
++
++
+ class BIPRP(LRURP):
+     type = "BIPRP"
+     cxx_class = "gem5::replacement_policy::BIP"
+diff --git a/src/mem/cache/replacement_policies/SConscript b/src/mem/cache/replacement_policies/SConscript
+index 8bc3f4d..c874758 100644
+--- a/src/mem/cache/replacement_policies/SConscript
++++ b/src/mem/cache/replacement_policies/SConscript
+@@ -31,7 +31,7 @@ Import('*')
+ SimObject('ReplacementPolicies.py', sim_objects=[
+     'BaseReplacementPolicy', 'DuelingRP', 'FIFORP', 'SecondChanceRP',
+     'LFURP', 'LRURP', 'BIPRP', 'MRURP', 'RandomRP', 'BRRIPRP', 'SHiPRP',
+-    'SHiPMemRP', 'SHiPPCRP', 'TreePLRURP', 'WeightedLRURP'])
++    'SHiPMemRP', 'SHiPPCRP', 'TreePLRURP', 'WeightedLRURP', 'SMARRP'])
+ 
+ Source('bip_rp.cc')
+ Source('brrip_rp.cc')
+@@ -39,6 +39,7 @@ Source('dueling_rp.cc')
+ Source('fifo_rp.cc')
+ Source('lfu_rp.cc')
+ Source('lru_rp.cc')
++Source('smar_rp.cc')
+ Source('mru_rp.cc')
+ Source('random_rp.cc')
+ Source('second_chance_rp.cc')
+diff --git a/src/mem/cache/replacement_policies/base.hh b/src/mem/cache/replacement_policies/base.hh
+index 2c23c95..1449f27 100644
+--- a/src/mem/cache/replacement_policies/base.hh
++++ b/src/mem/cache/replacement_policies/base.hh
+@@ -58,6 +58,9 @@ class Base : public SimObject
+     Base(const Params &p) : SimObject(p) {}
+     virtual ~Base() = default;
+ 
++    // Optional demand observation before tag lookup (including misses).
++    virtual void observeAccess(const PacketPtr pkt) {}
++
+     /**
+      * Invalidate replacement data to set it as the next probable victim.
+      *
+diff --git a/src/mem/cache/replacement_policies/smar_rp.cc b/src/mem/cache/replacement_policies/smar_rp.cc
+new file mode 100644
+index 0000000..c4fd022
+--- /dev/null
++++ b/src/mem/cache/replacement_policies/smar_rp.cc
+@@ -0,0 +1,141 @@
++#include "mem/cache/replacement_policies/smar_rp.hh"
++#include <cassert>
++#include "base/logging.hh"
++#include "params/SMARRP.hh"
++#include "sim/cur_tick.hh"
++
++namespace gem5::replacement_policy
++{
++SMAR::SMAR(const Params &p)
++    : Base(p), lineSize(p.line_size), enabled(p.enabled),
++      tracker(p.tracker_entries, p.confidence, p.distance,
++              p.timeout, p.max_stride), smarStats(this)
++{
++    fatal_if(!lineSize || (lineSize & (lineSize - 1)),
++             "SMAR line_size must be a power of two");
++    fatal_if(!p.tracker_entries || !p.confidence || p.confidence > 7 ||
++             !p.distance || !p.timeout || !p.max_stride,
++             "Invalid SMAR tracker configuration");
++}
++
++SMAR::SMARStats::SMARStats(statistics::Group *parent)
++    : statistics::Group(parent),
++      ADD_STAT(demandAccesses, "Cacheable demand lookup attempts"),
++      ADD_STAT(observedWithPC, "Demand accesses with a valid PC"),
++      ADD_STAT(ownedFills, "Fills assigned a PC owner"),
++      ADD_STAT(fullSetSelections, "Victim selections from full sets"),
++      ADD_STAT(frontierSelections, "Selections with an eligible frontier victim"),
++      ADD_STAT(spatialOverrides, "Victim selections different from LRU")
++{}
++
++bool
++SMAR::hasOwner(const PacketPtr pkt) const
++{
++    return pkt && pkt->req && pkt->req->hasPC() &&
++        !pkt->req->isUncacheable() && !pkt->req->isPrefetch() &&
++        !pkt->req->isCacheMaintenance() && !pkt->isEviction();
++}
++
++void
++SMAR::assignOwner(Data &d, const PacketPtr pkt) const
++{
++    d.owned = hasOwner(pkt);
++    if (d.owned) {
++        d.pc = pkt->req->getPC();
++        d.block = pkt->getAddr() / lineSize;
++    }
++}
++
++void
++SMAR::observeAccess(const PacketPtr pkt)
++{
++    // Called once per tag lookup, not on fill. In TimingSimpleCPU this
++    // includes both hits and misses before the next victim is selected.
++    if (!pkt || !pkt->req || !pkt->isDemand() ||
++        pkt->req->isUncacheable() || pkt->req->isPrefetch())
++        return;
++    tracker.advance();
++    ++smarStats.demandAccesses;
++    if (hasOwner(pkt)) {
++        ++smarStats.observedWithPC;
++        tracker.observe(pkt->req->getPC(), pkt->getAddr() / lineSize);
++    }
++}
++
++void
++SMAR::invalidate(const std::shared_ptr<ReplacementData> &r)
++{
++    data(r) = Data{};
++}
++
++void
++SMAR::touch(const std::shared_ptr<ReplacementData> &r,
++            const PacketPtr pkt)
++{
++    auto &d = data(r);
++    d.lastTouch = curTick();
++    if (pkt && pkt->isDemand())
++        assignOwner(d, pkt);
++}
++
++void
++SMAR::touch(const std::shared_ptr<ReplacementData> &r) const
++{
++    auto &d = data(r);
++    d.lastTouch = curTick();
++    d.owned = false;
++}
++
++void
++SMAR::reset(const std::shared_ptr<ReplacementData> &r,
++            const PacketPtr pkt)
++{
++    reset(r);
++    auto &d = data(r);
++    // The miss response shares the original CPU request, including its PC.
++    // No tracker training here: the demand was observed at lookup.
++    assignOwner(d, pkt);
++    if (d.owned)
++        ++smarStats.ownedFills;
++}
++
++void
++SMAR::reset(const std::shared_ptr<ReplacementData> &r) const
++{
++    auto &d = data(r);
++    d = Data{};
++    d.valid = true;
++    d.lastTouch = curTick();
++}
++
++ReplaceableEntry *
++SMAR::getVictim(const ReplacementCandidates &c) const
++{
++    assert(!c.empty());
++    ReplaceableEntry *lru = c.front(), *spatial = nullptr;
++    for (auto *entry : c) {
++        const auto &d = data(entry->replacementData);
++        if (!d.valid)
++            return entry; // compulsory fill: never evict a valid line
++        if (d.lastTouch < data(lru->replacementData).lastTouch)
++            lru = entry;
++        if (enabled && d.owned && tracker.behind(d.pc, d.block) &&
++            (!spatial || d.lastTouch < data(spatial->replacementData).lastTouch))
++            spatial = entry;
++    }
++    ++smarStats.fullSetSelections;
++    if (spatial) {
++        ++smarStats.frontierSelections;
++        if (spatial != lru)
++            ++smarStats.spatialOverrides;
++        return spatial;
++    }
++    return lru;
++}
++
++std::shared_ptr<ReplacementData>
++SMAR::instantiateEntry()
++{
++    return std::make_shared<Data>();
++}
++} // namespace gem5::replacement_policy
+diff --git a/src/mem/cache/replacement_policies/smar_rp.hh b/src/mem/cache/replacement_policies/smar_rp.hh
+new file mode 100644
+index 0000000..1b079f7
+--- /dev/null
++++ b/src/mem/cache/replacement_policies/smar_rp.hh
+@@ -0,0 +1,58 @@
++// EECS 573: Spatial Momentum-Aware Replacement for classic set-associative caches.
++#ifndef __MEM_CACHE_REPLACEMENT_POLICIES_SMAR_RP_HH__
++#define __MEM_CACHE_REPLACEMENT_POLICIES_SMAR_RP_HH__
++#include "base/statistics.hh"
++#include "mem/cache/replacement_policies/base.hh"
++#include "mem/cache/replacement_policies/smar_tracker.hh"
++
++namespace gem5
++{
++struct SMARRPParams;
++namespace replacement_policy
++{
++class SMAR : public Base
++{
++  private:
++    struct Data : ReplacementData
++    {
++        bool valid = false, owned = false;
++        Addr pc = 0, block = 0;
++        Tick lastTouch = 0;
++    };
++
++    static Data &data(const std::shared_ptr<ReplacementData> &r)
++    {
++        return *std::static_pointer_cast<Data>(r);
++    }
++
++    const unsigned lineSize;
++    const bool enabled;
++    SMARTracker tracker;
++
++    mutable struct SMARStats : public statistics::Group
++    {
++        explicit SMARStats(statistics::Group *parent);
++        statistics::Scalar demandAccesses, observedWithPC, ownedFills,
++            fullSetSelections, frontierSelections, spatialOverrides;
++    } smarStats;
++
++    bool hasOwner(const PacketPtr pkt) const;
++    void assignOwner(Data &d, const PacketPtr pkt) const;
++
++  public:
++    typedef SMARRPParams Params;
++    explicit SMAR(const Params &p);
++    void observeAccess(const PacketPtr pkt) override;
++    void invalidate(const std::shared_ptr<ReplacementData> &r) override;
++    void touch(const std::shared_ptr<ReplacementData> &r,
++               const PacketPtr pkt) override;
++    void touch(const std::shared_ptr<ReplacementData> &r) const override;
++    void reset(const std::shared_ptr<ReplacementData> &r,
++               const PacketPtr pkt) override;
++    void reset(const std::shared_ptr<ReplacementData> &r) const override;
++    ReplaceableEntry *getVictim(const ReplacementCandidates &c) const override;
++    std::shared_ptr<ReplacementData> instantiateEntry() override;
++};
++} // namespace replacement_policy
++} // namespace gem5
++#endif
+diff --git a/src/mem/cache/replacement_policies/smar_tracker.hh b/src/mem/cache/replacement_policies/smar_tracker.hh
+new file mode 100644
+index 0000000..61a8f0e
+--- /dev/null
++++ b/src/mem/cache/replacement_policies/smar_tracker.hh
+@@ -0,0 +1,100 @@
++// EECS 573 SMAR prototype: bounded per-PC spatial frontier tracker.
++#ifndef __MEM_CACHE_REPLACEMENT_POLICIES_SMAR_TRACKER_HH__
++#define __MEM_CACHE_REPLACEMENT_POLICIES_SMAR_TRACKER_HH__
++#include <algorithm>
++#include <cassert>
++#include <cstdint>
++#include <vector>
++
++namespace gem5::replacement_policy
++{
++class SMARTracker
++{
++  public:
++    struct Stream
++    {
++        bool valid = false;
++        uint64_t pc = 0, frontier = 0, last = 0;
++        int64_t stride = 0;
++        unsigned confidence = 0;
++    };
++
++    SMARTracker(unsigned entries, unsigned threshold, unsigned distance,
++                unsigned timeout, unsigned max_stride)
++      : streams(entries), threshold(threshold), distance(distance),
++        timeout(timeout), maxStride(max_stride)
++    {
++        assert(entries && threshold && threshold <= 7 &&
++               distance && timeout && max_stride);
++    }
++
++    void advance() { ++now; }
++
++    void observe(uint64_t pc, uint64_t block)
++    {
++        Stream *s = nullptr;
++        for (auto &e : streams) {
++            if (e.valid && e.pc == pc) {
++                s = &e;
++                break;
++            }
++        }
++        if (!s) {
++            // Prefer an invalid entry; otherwise replace the LRU tracker.
++            s = &*std::min_element(streams.begin(), streams.end(),
++                [](const Stream &a, const Stream &b) {
++                    if (a.valid != b.valid)
++                        return !a.valid;
++                    return a.last < b.last;
++                });
++            *s = Stream{true, pc, block, now, 0, 0};
++            return;
++        }
++        // Block numbers are physical byte addresses divided by line size.
++        // Compute the magnitude before conversion to avoid unsigned wrap.
++        const bool forward = block > s->frontier;
++        const uint64_t magnitude = forward ?
++            block - s->frontier : s->frontier - block;
++        if (now - s->last > timeout) {
++            s->stride = 0;
++            s->confidence = 0;
++        }
++        if (!magnitude || magnitude > maxStride) {
++            s->stride = 0;
++            s->confidence = 0;
++        } else {
++            const int64_t delta = forward ? int64_t(magnitude) :
++                                            -int64_t(magnitude);
++            if (delta == s->stride)
++                s->confidence = std::min(7u, s->confidence + 1);
++            else {
++                s->stride = delta;
++                s->confidence = 1;
++            }
++        }
++        s->frontier = block;
++        s->last = now;
++    }
++
++    bool behind(uint64_t pc, uint64_t block) const
++    {
++        for (const auto &s : streams) {
++            if (!s.valid || s.pc != pc || !s.stride ||
++                s.confidence < threshold || now - s.last > timeout)
++                continue;
++            if (s.stride > 0)
++                return s.frontier > block &&
++                    s.frontier - block >= uint64_t(distance) * s.stride;
++            return block > s.frontier &&
++                block - s.frontier >= uint64_t(distance) * (-s.stride);
++        }
++        return false;
++    }
++
++  private:
++    std::vector<Stream> streams;
++    const unsigned threshold, distance, timeout, maxStride;
++    uint64_t now = 0;
++};
++} // namespace gem5::replacement_policy
++#endif
+diff --git a/src/mem/cache/tags/base_set_assoc.hh b/src/mem/cache/tags/base_set_assoc.hh
+index 8a394d6..1415985 100644
+--- a/src/mem/cache/tags/base_set_assoc.hh
++++ b/src/mem/cache/tags/base_set_assoc.hh
+@@ -126,6 +126,7 @@ class BaseSetAssoc : public BaseTags
+      */
+     CacheBlk* accessBlock(const PacketPtr pkt, Cycles &lat) override
+     {
++        replacementPolicy->observeAccess(pkt);
+         CacheBlk *blk = findBlock({pkt->getAddr(), pkt->isSecure()});
+ 
+         // Access all tags in parallel, hence one in each way.  The data side

@@ -3,3 +3,11 @@
 __pycache__/
 *.pyc
 .venv/
+
+# Local build products and transfer archives
+.DS_Store
+*.zip
+/smar_project/benchmarks/benchmark
+/smar_project/benchmarks/benchmark_suite
+/smar_project/benchmarks/benchmark_algorithms
+/smar_project/results/python_reproduced/

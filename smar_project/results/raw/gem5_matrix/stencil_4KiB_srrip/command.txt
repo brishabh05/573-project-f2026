@@ -1,0 +1,1 @@
+/root/gem5/build/X86/gem5.opt --outdir=/root/smar_project/results/gem5_matrix/stencil_4KiB_srrip /root/smar_project/gem5_smar.py /root/smar_project/benchmark_suite --policy srrip --size 4KiB --workload stencil

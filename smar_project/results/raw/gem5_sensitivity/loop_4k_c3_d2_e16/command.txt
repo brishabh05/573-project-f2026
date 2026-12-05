@@ -1,0 +1,1 @@
+/root/gem5/build/X86/gem5.opt --outdir=/root/smar_project/results/gem5_sensitivity/loop_4k_c3_d2_e16 gem5_smar.py /root/smar_project/benchmark_suite --policy smar --size 4KiB --confidence 3 --distance 2 --entries 16 --workload loop

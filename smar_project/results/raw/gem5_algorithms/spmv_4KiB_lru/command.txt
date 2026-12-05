@@ -1,0 +1,1 @@
+/root/gem5/build/X86/gem5.opt --outdir=/root/smar_project/results/gem5_algorithms/spmv_4KiB_lru /root/smar_project/gem5_smar.py /root/smar_project/benchmark_algorithms --policy lru --size 4KiB --workload spmv
