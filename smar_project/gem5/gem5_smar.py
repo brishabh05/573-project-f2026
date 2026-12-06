@@ -1,4 +1,4 @@
-"""Matched gem5 classic-cache configurations for SMAR, LRU, and SRRIP."""
+"""Matched gem5 classic-cache configurations for SMAR and baseline policies."""
 import argparse
 import m5
 from m5.objects import *
@@ -8,7 +8,9 @@ p.add_argument("binary")
 p.add_argument("--size",default="4KiB")
 p.add_argument("--ways",type=int,default=4)
 p.add_argument("--trace-output",help="Argument passed to TRACE benchmark")
-p.add_argument("--policy",choices=["lru","smar","srrip","ablation"],default="lru")
+p.add_argument("--policy",choices=["lru","smar","srrip","ablation",
+    "stride_lru","stride_smar"],default="lru",
+    help="Replacement policy, optionally combined with gem5 Stride prefetching")
 p.add_argument("--workload",help="Optional benchmark suite workload argument")
 p.add_argument("--confidence",type=int,default=3)
 p.add_argument("--distance",type=int,default=4)
@@ -23,12 +25,16 @@ system.cpu=X86TimingSimpleCPU()
 system.membus=SystemXBar()
 system.icache=Cache(size="32KiB",assoc=4,tag_latency=2,data_latency=2,response_latency=2,
     mshrs=4,tgts_per_mshr=8,replacement_policy=LRURP())
-policy = (LRURP() if a.policy == "lru" else
-          RRIPRP(num_bits=2, hit_priority=True) if a.policy == "srrip" else
+replacement = a.policy[7:] if a.policy.startswith("stride_") else a.policy
+policy = (LRURP() if replacement == "lru" else
+          RRIPRP(num_bits=2, hit_priority=True) if replacement == "srrip" else
           SMARRP(line_size=64, tracker_entries=a.entries, confidence=a.confidence,
-                 distance=a.distance, enabled=a.policy=="smar"))
+                 distance=a.distance, enabled=replacement=="smar"))
 system.dcache=Cache(size=a.size,assoc=a.ways,tag_latency=2,data_latency=2,response_latency=2,
     mshrs=4,tgts_per_mshr=8,replacement_policy=policy)
+if a.policy.startswith("stride_"):
+    # Use gem5's built-in PC-based Stride prefetcher with its documented defaults.
+    system.dcache.prefetcher=StridePrefetcher()
 system.cpu.icache_port=system.icache.cpu_side
 system.cpu.dcache_port=system.dcache.cpu_side
 system.icache.mem_side=system.membus.cpu_side_ports

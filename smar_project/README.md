@@ -6,12 +6,12 @@ EECS 573 Fall 2026 | Research implementation and reproducibility
 - python/test_smar.py — reference-model correctness tests.
 - gem5/gem5_smar.patch — authoritative native gem5 implementation.
 - gem5/source/ — readable copies of native SMAR C++ source, if included.
-- gem5/gem5_smar.py — matched simulation configurations (LRU, SRRIP, SMAR, ablation).
+- gem5/gem5_smar.py — matched simulation configurations (LRU, SRRIP, SMAR, Stride+LRU, Stride+SMAR, ablation).
 - gem5/tracker_test.cc — standalone C++ tracker tests.
 - benchmarks/ — C workload sources (original mixed, synthetic suite, algorithmic kernels).
 - experiments/ — native evaluation scripts.
 - results/raw/ — per-run gem5 configuration, stats, logs and command records.
-- results/processed/ — all 438 measurements and 15 figures, plus plotting scripts.
+- results/processed/ — existing measurements and figures, plus plotting scripts. Re-run the gem5 experiment scripts to produce the expanded Stride-prefetcher datasets before regenerating figures.
   Read results/processed/README.md for the figure index and research interpretation.
 
 ## Python reference model

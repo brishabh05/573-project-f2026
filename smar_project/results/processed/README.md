@@ -30,14 +30,24 @@ EECS 573, Fall 2026 | Experimental inventory: 438 measured rows (288 Python + 15
 
 
 ## Experimental data provenance
+
+The checked-in CSVs predate the Stride-prefetcher additions. Re-run
+`experiments/run_gem5.py --mode full` and `experiments/run_algorithmic.py`
+from `smar_project` to produce 120 matrix rows (six workloads × four cache
+capacities × five policies) and 30 algorithmic rows (three kernels × two
+capacities × five policies). The added `stride_lru` and `stride_smar` policies
+use gem5's built-in `StridePrefetcher` on the data cache, paired with LRU and
+SMAR replacement respectively. The metrics include comparisons against both
+plain LRU and Stride+LRU.
+
 | CSV | Rows | Description |
 |---|---:|---|
 | python_metrics.csv | 288 | Python trace-driven cache simulator |
-| gem5_matrix.csv | 72 | Six workloads x four cache capacities x three policies |
+| gem5_matrix.csv | 72 (existing); 120 after rerun | Six workloads x four cache capacities x three existing policies; rerun adds Stride+LRU and Stride+SMAR |
 | gem5_ablation.csv | 4 | Mixed benchmark, LRU/SMAR/SRRIP/SMAR disabled |
 | gem5_sensitivity.csv | 32 | Initial native parameter sweep |
 | gem5_sensitivity_extended.csv | 24 | Extended distances and smaller tracker sizes |
-| gem5_algorithms.csv | 18 | Three kernels x two cache sizes x three policies |
+| gem5_algorithms.csv | 18 (existing); 30 after rerun | Three kernels x two cache sizes x three existing policies; rerun adds Stride+LRU and Stride+SMAR |
 
 Original simulation statistics, configuration files, execution logs, and command records are available in the [raw results directory](../raw/).
 

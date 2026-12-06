@@ -15,7 +15,7 @@ out = Path(a.out).resolve()
 out.mkdir(parents=True, exist_ok=True)
 cases = ["matmul","spmv","bfs"]
 sizes = [4,32]
-policies = ["lru","smar","srrip"]
+policies = ["lru","smar","srrip","stride_lru","stride_smar"]
 expected_checksums = {"matmul": "139979315651", "spmv": "9745446517", "bfs": "40835792"}
 rows = []
 for workload in cases:
@@ -48,7 +48,7 @@ for workload in cases:
             def n(key): return int(stats[key])
             def smar_stat(name):
                 matches = [v for k,v in stats.items() if "dcache" in k and k.endswith("."+name)]
-                if policy in ("smar","ablation"):
+                if policy in ("smar","stride_smar","ablation"):
                     if len(matches)!=1:
                         raise RuntimeError(f"Missing/ambiguous SMAR stat {name}: {dest}/stats.txt")
                     return int(matches[0])
@@ -68,11 +68,12 @@ for workload in cases:
                 full_set_selections=smar_stat("fullSetSelections"),
                 frontier_selections=smar_stat("frontierSelections"),
                 overrides=smar_stat("spatialOverrides"))
-            if policy in ("smar","ablation") and row["observations_with_pc"]==0:
+            if policy in ("smar","stride_smar","ablation") and row["observations_with_pc"]==0:
                 raise RuntimeError("No PC information observed; check native integration")
             group.append(row)
             print(f"  miss rate={row['miss_rate']:.2%}, cycles={cycles:,}, overrides={row['overrides']}",flush=True)
-        baseline=group[0]
+        baseline=next(row for row in group if row["policy"]=="lru")
+        stride_baseline=next(row for row in group if row["policy"]=="stride_lru")
         for row in group:
             if row["checksum"]!=baseline["checksum"] or row["instructions"]!=baseline["instructions"]:
                 raise RuntimeError(f"Unmatched execution for {workload} {size} {row['policy']}: {row}")
@@ -80,6 +81,8 @@ for workload in cases:
                 raise RuntimeError(f"LRU ablation differs from LRU: {row}")
             row["relative_miss_reduction"]=(baseline["misses"]-row["misses"])/baseline["misses"]
             row["speedup"]=baseline["cycles"]/row["cycles"]
+            row["relative_miss_reduction_vs_stride_lru"]=(stride_baseline["misses"]-row["misses"])/stride_baseline["misses"]
+            row["speedup_vs_stride_lru"]=stride_baseline["cycles"]/row["cycles"]
             rows.append(row)
         with (out/"metrics.csv").open("w",newline="") as f:
             writer=csv.DictWriter(f,fieldnames=list(rows[0]))

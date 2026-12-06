@@ -1,0 +1,22 @@
+Global frequency set at 1000000000000 ticks per second
+warn: No dot file generated. Please install pydot to generate the dot file and pdf.
+src/mem/dram_interface.cc:691: warn: DRAM device capacity (8192 Mbytes) does not match the address range assigned (512 Mbytes)
+src/base/statistics.hh:279: warn: One of the stats is a legacy stat. Legacy stat is a stat that does not belong to any statistics::Group. Legacy stat is deprecated.
+src/base/socket.cc:249: info: system.remote_gdb: Listening for connections on port 7000
+gem5 Simulator System.  https://www.gem5.org
+gem5 is copyrighted software; use the --copyright option for details.
+
+gem5 version 26.0.0.0
+gem5 compiled Dec  6 2026 01:12:08
+gem5 started Dec  6 2026 13:04:34
+gem5 executing on caen-vnc-mi11.engin.umich.edu, pid 3969801
+command line: /home/rrfeng/gem5/build/X86/gem5.opt --outdir=/home/rrfeng/573-project-f2026/smar_project/results/raw/reproduced_matrix/mixed_8KiB_srrip /home/rrfeng/573-project-f2026/smar_project/gem5/gem5_smar.py /home/rrfeng/573-project-f2026/smar_project/benchmarks/benchmark --policy srrip --size 8KiB
+
+src/sim/syscall_emul.cc:86: warn: ignoring syscall set_robust_list(...)
+src/sim/syscall_emul.cc:86: warn: ignoring syscall rseq(...)
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/syscall_emul.hh:1123: warn: readlink() called on '/proc/self/exe' may yield unexpected results in various settings.
+      Returning '/home/rrfeng/573-project-f2026/smar_project/benchmarks/benchmark'
+src/sim/syscall_emul.cc:86: warn: ignoring syscall mprotect(...)
+checksum=0
+Exit: exiting with last active thread context ticks: 959853000
