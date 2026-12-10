@@ -1,0 +1,22 @@
+\section{Discussion and Limitations}
+\label{sec:discussion}
+Position relative to the frontier predicts dead lines only for streams that do
+not revisit their data. Reversing sweeps and phase reuse violate this
+assumption. For example, a Python trace that mixes a hot array with a
+reversing scan incurs \pyMixedRevEightMag more misses than LRU at 8\,KiB, and
+no fixed $D$ separates such streams from the ones \sys accelerates. Our
+analysis suggests three changes that we have not evaluated. Eligibility could
+be weighed against age so that old unowned lines are eventually evicted. The
+tracker could ignore repeated accesses to the same line so that streams with
+small strides can train. Finally, \sys could be disabled for PCs that reverse,
+using per-PC history or set dueling against LRU~\cite{qureshi2007dip}.
+
+Our evaluation also has limitations. The kernels are small and run on an
+in-order CPU that stalls for a full DRAM access on every miss, so the speedups
+are larger than an out-of-order core with an L2 would see. Each kernel has one
+or two streaming PCs, so the tracker is never under pressure. We compared
+against LRU and SRRIP only. SHiP~\cite{wu2011ship} and
+DRRIP~\cite{jaleel2010rrip} are available in gem5 and are the most important
+missing baselines, along with Hawkeye~\cite{jain2016hawkeye}. Storage and
+timing costs are estimates, and the explanation of the Reverse slowdown rests
+on a reference-model experiment.

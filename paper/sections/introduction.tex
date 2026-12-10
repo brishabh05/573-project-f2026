@@ -1,0 +1,52 @@
+\section{Introduction}
+\label{sec:intro}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_speedup_4k.pdf}
+\vspace{-6.5mm}
+\caption{gem5 speedup over LRU (dashed line) with a 4\,KiB L1D. Color gives
+the replacement policy, and hatched bars use the stride prefetcher. \sys
+speeds up Mixed, Loop, and MatMul and adds 7 to 26\% to the prefetcher on
+the same kernels. Five kernels are unchanged and Reverse slows down. The
+geometric mean covers all \numPairs workload and capacity pairs.}
+\label{fig:speedup}
+\vspace{-3mm}
+\end{figure*}
+
+Level-one data caches are small, so each eviction decision matters. LRU predicts reuse from recency alone
+and performs poorly when a stream of lines that are used once interleaves with
+a reused working set, because every streamed line looks recently used at the
+moment it is least valuable. Insertion policies such as DIP~\cite{qureshi2007dip}
+and RRIP~\cite{jaleel2010rrip}, and PC-based predictors such as
+SHiP~\cite{wu2011ship}, address this problem by learning reuse behavior over
+time.
+
+This paper studies a more direct signal. A strided stream moves through
+memory in one direction, and the stride detector inside a PC-based
+prefetcher~\cite{chen1995rpt,fu1992stride} already knows that direction and the
+stream's current position, which we call its \emph{frontier}. When a stream
+moves forward, the lines it left several strides behind have already been
+consumed, and the lines ahead of it, such as those left over from the previous
+iteration of a loop, will be needed next. LRU orders these lines the opposite
+way. We ask whether position relative to the frontier predicts dead lines well
+enough to guide replacement. Since a prefetcher already uses the same
+regularity to fetch lines ahead of the frontier, we also ask whether evicting
+lines behind the frontier provides any additional benefit.
+
+We propose Spatial Momentum-Aware Replacement (\sys). \sys keeps a small stream
+tracker indexed by load PC and records an owner PC for every line. On a miss it
+evicts the least recently used line whose owner stream is confident and has
+moved at least $D$ strides past it, and otherwise it behaves like LRU. This
+paper makes the following contributions:
+\begin{itemize}[leftmargin=*,nosep]
+\item We define an eligibility rule based on the stream frontier and implement
+it in a trace-driven model and natively in gem5.
+\item In \numRuns gem5 runs, \sys removes \redLoopFour of the misses in a
+cyclic loop and \redMixedFour in a kernel that interleaves a scan with a hot
+array, and with a stride prefetcher it outperforms the prefetcher with LRU by
+up to \incMixedFour$\times$ (\figref{fig:speedup}).
+\item We show that the main failure case, a sweep that reverses direction,
+requires both the reversal and dead lines that \sys never evicts, and that set
+indexing quantizes the distance threshold.
+\end{itemize}

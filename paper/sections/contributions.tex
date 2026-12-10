@@ -1,0 +1,21 @@
+\section{Group Dynamics}
+\label{sec:team}
+We divided the work evenly and made design decisions and interpreted results
+together in group meetings. \textbf{Rishabh Bhattarai} wrote the Python
+reference simulator, its traces and unit tests, and the gem5 experiment
+scripts, organized the repository, presented the methodology and Python
+results, and wrote the methodology section with Galen. \textbf{Galen Mui}
+built gem5 and integrated the native policy with Rishabh, which included
+passing load PCs to the policy, excluding prefetches from tracker training,
+and validating the LRU ablation. Galen also ran the frontier distance
+experiments, presented the challenges and conclusions, and led the writing of
+this report and its figures. \textbf{Owen Su} led the literature review on
+RRIP, SHiP, and dead-block prediction, framed the problem in the proposal,
+helped design the synthetic access patterns, presented the motivation, and
+wrote the introduction and related work. \textbf{Richard Feng} designed the
+stream tracker and eligibility rule with the group, added the stride
+prefetcher to gem5, ran the experiments comparing all five configurations,
+presented the problem and design, and wrote the design section. \textbf{Evan
+Han} wrote the algorithmic kernels and the SRRIP configuration, analyzed the
+gem5 performance, capacity, and prefetching results, presented the gem5
+findings, and wrote the evaluation section with Galen.

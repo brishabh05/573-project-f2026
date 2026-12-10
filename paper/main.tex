@@ -1,0 +1,53 @@
+%% EECS 573 (Fall 2026) final report -- ACM sigconf format.
+\documentclass[sigconf,nonacm]{acmart}
+
+%% ---- Unpublished course report: strip ACM publication metadata ----------
+\settopmatter{printacmref=false, printccs=false, printfolios=true}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\pagestyle{plain}
+
+\usepackage{xspace}
+\xspaceaddexceptions{$}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{positioning,calc,arrows.meta,decorations.pathreplacing}
+
+%% Policy name in one place (the repository and gem5 SimObject use "SMAR").
+\newcommand{\sys}{SMART\xspace}
+\newcommand{\figref}[1]{Figure~\ref{#1}}
+\newcommand{\secref}[1]{Section~\ref{#1}}
+\input{figures/generated/numbers.tex}
+
+%% Colors shared with the matplotlib figures (scripts/make_figures.py)
+\definecolor{cSmart}{HTML}{257DE0}
+\definecolor{cLru}{HTML}{F47230}
+\definecolor{cSrrip}{HTML}{00B894}
+\definecolor{cHot}{HTML}{8A8A8A}
+
+\begin{document}
+
+\title{SMART: Evicting Behind the Frontier of Strided Access Streams}
+\subtitle{EECS 573 Final Project Report}
+
+\author{Rishabh Bhattarai, Galen Mui, Owen Su, Richard Feng, and Evan Han}
+\affiliation{\institution{University of Michigan}\city{Ann Arbor}\state{MI}\country{USA}}
+\renewcommand{\shortauthors}{Bhattarai, Mui, Su, Feng, and Han}
+
+\input{sections/abstract}
+\maketitle
+
+\input{sections/introduction}
+\input{sections/background}
+\input{sections/design}
+\input{sections/methodology}
+\input{sections/evaluation}
+\input{sections/discussion}
+\input{sections/related}
+\input{sections/conclusion}
+\input{sections/contributions}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}

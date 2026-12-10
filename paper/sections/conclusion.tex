@@ -1,0 +1,11 @@
+\section{Conclusion}
+\label{sec:conclusion}
+This paper proposed \sys, which uses the frontier of each confident strided
+stream to identify and evict lines that the stream has left behind. For
+streams that do not return to earlier data, \sys reduces misses by up to half
+and improves the performance of a stride prefetcher by up to 26\%, because
+fetching ahead of a stream and evicting behind it are independent decisions.
+For streams that reverse, the same information produces poor evictions, and
+the strict priority of eligible lines increases their number. Stream position
+is therefore a useful input to replacement when it is combined with recency
+and disabled for streams that change direction.

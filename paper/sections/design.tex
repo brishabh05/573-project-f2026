@@ -1,0 +1,51 @@
+\section{SMART Design}
+\label{sec:design}
+
+\sys adds a stream tracker and a per-line owner field to a set-associative
+cache and changes how victims are chosen, using only past accesses.
+
+\paragraph{Stream tracker.}
+The tracker is a fully associative table of $E{=}16$ entries indexed by load
+PC and replaced in LRU order. Each entry holds a frontier block $f$, a signed
+stride $s$ measured in cache lines, a 3-bit confidence counter $c$, and the
+time $t_p$ of its last update, where time counts demand accesses. Every demand
+lookup from PC $p$ to block $b$ updates the entry for $p$ before any victim is
+selected, whether the lookup hits or misses. Let $\delta=b-f$. The entry's
+stride and confidence are cleared if the entry has not been updated in
+$T{=}128$ accesses, if $\delta{=}0$, or if $|\delta|>64$. Otherwise the counter
+increments (saturating at 7) when $\delta{=}s$, and when the stride changes the
+entry adopts $s{=}\delta$ with $c{=}1$. In every case $f$ becomes $b$. A change
+of direction therefore discards the old stride immediately, and a stream is
+considered confident after $C{=}3$ consecutive repeats of its stride.
+
+\paragraph{Ownership and eligibility.}
+A demand fill or demand hit records the requesting PC as the line's owner.
+Lines filled by prefetches or touched by writebacks have no owner, so
+prefetches never train the tracker and a prefetched line cannot be selected by
+\sys until a demand access uses it. On a miss to a full set, a line $\ell$ at
+block $b_\ell$ is \emph{eligible} when its owner has a valid, unexpired tracker
+entry with $c\ge C$ and $s\ne0$, and
+\begin{equation}
+\operatorname{sgn}(s)\,(f-b_\ell)\;\ge\;D\cdot|s| ,\qquad D=4. \label{eq:elig}
+\end{equation}
+\sys evicts the least recently used eligible line. When no line is eligible it
+evicts the LRU line, and invalid ways are always filled first, so an irregular
+or expired stream leaves the cache behaving exactly like LRU. Eligibility also
+takes strict priority over age, meaning an eligible line is chosen even when an
+ineligible line is much older. \secref{sec:fail} shows that this priority
+causes the largest slowdowns we observe. The tracker resembles the reference
+prediction table of a stride prefetcher~\cite{chen1995rpt}. The prefetcher
+uses the stride to fetch lines ahead of the frontier, while \sys uses it to
+rank resident lines behind the frontier.
+
+\paragraph{Cost.}
+We have not synthesized the design, so these costs are estimates. Victim
+selection adds one tracker read and one subtract and compare per way on the
+miss path, where it can overlap the memory fill, and gem5 models no added
+latency. The simulated design stores a 48-bit PC per line. Under the
+repository's storage model, this costs \stRepoFour\,B at 4\,KiB
+(\stRepoPctFour of data capacity) and \stRepoThirtyTwo\,B at 32\,KiB
+(\stRepoPctThirtyTwo). Storing a 4-bit tracker index per line with partial PC
+tags in the tracker would reduce this to about \stCompactThirtyTwo\,B
+(\stCompactPctThirtyTwo) at 32\,KiB, compared with \stSrripThirtyTwo\,B for
+SRRIP, but we did not evaluate that encoding.

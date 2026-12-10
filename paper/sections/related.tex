@@ -1,0 +1,15 @@
+\section{Related Work}
+\label{sec:related}
+Belady's MIN algorithm is the offline optimum~\cite{belady1966study}. DIP
+adapts the insertion position to resist thrashing~\cite{qureshi2007dip}, and
+RRIP predicts re-reference intervals to resist scans~\cite{jaleel2010rrip}.
+SHiP learns reuse per PC signature~\cite{wu2011ship}, Hawkeye trains on
+Belady's decisions for past accesses~\cite{jain2016hawkeye}, and dead-block
+predictors identify a block's last use from PC traces~\cite{lai2001deadblock}. \sys also uses the PC, but it judges a
+line by its position relative to its stream's current frontier and keeps no
+reuse statistics, so it cannot detect reuse that does not follow a stride.
+Stride prefetchers~\cite{fu1992stride,chen1995rpt} use the same regularity to
+fetch ahead, and
+PACMan~\cite{wu2011pacman} manages the insertion of prefetched lines. \sys
+operates on demand-fetched lines behind the frontier and can be combined with
+these mechanisms.

@@ -1,0 +1,66 @@
+\section{Motivation and Key Insight}
+\label{sec:motivation}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\footnotesize,
+  blk/.style={draw=black!60,minimum width=5.6mm,minimum height=4.6mm,inner sep=0pt},
+  way/.style={draw=black!70,minimum width=11mm,minimum height=5.2mm,inner sep=0pt,align=center,font=\scriptsize}]
+  % Stream A address space
+  \node[anchor=east,font=\scriptsize\itshape] at (-0.15,0) {stream $A$};
+  \foreach \i in {0,...,9} {
+    \ifnum\i<4 \def\c{cSmart!25}\else\def\c{white}\fi
+    \ifnum\i=7 \def\c{cSmart}\fi
+    \node[blk,fill=\c] (b\i) at (\i*0.62,0) {\ifnum\i=7\color{white}\fi\i};
+  }
+  \node[above=0.4mm of b7,font=\scriptsize\bfseries,text=cSmart] {frontier $f$};
+  \draw[-{Latex[length=1.6mm]},thick,cSmart] ($(b8.north)+(0,0.12)$) -- ($(b9.north east)+(0.25,0.12)$)
+     node[midway,above,font=\scriptsize]{$s{=}{+}1$};
+  \draw[decorate,decoration={brace,amplitude=3pt,mirror},black!70] ($(b0.south west)+(0,-0.05)$) -- ($(b3.south east)+(0,-0.05)$)
+     node[midway,below=1.5pt,font=\scriptsize,align=center]{eligible: $f-b \ge D\,|s|$, $D{=}4$};
+  % Cache set
+  \begin{scope}[yshift=-1.3cm]
+    \node[anchor=east,font=\scriptsize\itshape] at (-0.15,0) {4-way set};
+    \node[way,fill=cHot!35] (w0) at (0.45,0) {$H_1$\\[-1pt]{\tiny oldest}};
+    \node[way,fill=cSmart!25,right=0.9mm of w0] (w1) {$A{:}2$};
+    \node[way,fill=cHot!35,right=0.9mm of w1] (w2) {$H_2$};
+    \node[way,fill=white,right=0.9mm of w2] (w3) {$A{:}6$\\[-1pt]{\tiny newest}};
+    \node[right=2.2mm of w3,font=\scriptsize,align=left] (in) {miss on\\$A{:}8$};
+    \draw[-{Latex[length=1.4mm]},black!60] (in.west) -- (w3.east);
+    \draw[-{Latex[length=1.4mm]},thick,cLru] ($(w0.south)+(0,-0.35)$) -- (w0.south)
+      node[pos=0,below,font=\scriptsize\bfseries,text=cLru]{LRU victim};
+    \draw[-{Latex[length=1.4mm]},thick,cSmart] ($(w1.south)+(0.35,-0.35)$) -- (w1.south)
+      node[pos=0,below right=-1mm,font=\scriptsize\bfseries,text=cSmart]{\sys victim};
+  \end{scope}
+\end{tikzpicture}
+\vspace{-3mm}
+\caption{The eligibility rule. Stream $A$ has a stride of $+1$ and its
+frontier at block 7. On a miss, LRU evicts the oldest line, which is the hot
+line $H_1$. \sys evicts the oldest line that is at least $D$ strides behind its
+owner's frontier, which is $A{:}2$. Line $A{:}6$ is too close to the frontier,
+and hot lines are never eligible because their PC has no stable stride.}
+\label{fig:insight}
+\vspace{-3mm}
+\end{figure}
+
+In the situation shown in \figref{fig:insight}, one load streams through
+array $A$ while another reads a hot array $H$ in an irregular order. When the
+reuse distance of the hot lines is longer than a line survives in its set, LRU
+evicts hot lines every epoch and the dead stream lines take their place.
+SRRIP~\cite{jaleel2010rrip} inserts new lines with a long predicted
+re-reference interval, but it only protects a line after that line has hit
+once. In our Mixed kernel the hot lines are evicted before their first hit, so
+SRRIP never promotes them (\secref{sec:eval}).
+
+Recency tells the cache when a line was last used, and the frontier tells it
+whether the owning stream is moving away from the line. The difference is
+clearest for cyclic loops. When an 80-line loop runs in a 64-line cache, the
+lines from the previous iteration lie ahead of the frontier and are the next
+ones needed. LRU evicts exactly those lines and therefore misses on every
+access.
+Evicting lines behind the frontier protects the remainder of the loop, an
+effect similar to BIP insertion~\cite{qureshi2007dip}. In the reference model,
+\sys lowers this loop's miss rate from \pyLoopLruMR to \pyLoopSmartMR. The
+same reasoning identifies the main risk of the approach. A line behind the
+frontier is dead only if the stream does not return to it, and a sweep that changes
+direction reuses exactly the lines that \sys prefers to evict.

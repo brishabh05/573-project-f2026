@@ -1,0 +1,118 @@
+\section{Evaluation}
+\label{sec:eval}
+
+\subsection{Performance without Prefetching}
+\label{sec:wins}
+\figref{fig:speedup} summarizes the results at 4\,KiB, where \sys speeds up
+three kernels. In Loop it removes \redLoopFour of the misses and runs
+\spdLoopFour$\times$ faster than LRU, because lines from the previous iteration
+lie ahead of the frontier and stay in the cache (\secref{sec:motivation}). In
+Mixed the shuffled hot array never shows a stable stride, so its lines are
+never eligible and the consumed scan lines are evicted in their place. Misses
+fall by \redMixedFour, speedup is \spdMixedFour$\times$, and \ovrFracMixedFour
+of the victims \sys selects differ from the LRU victim. In MatMul the walk down
+a column of $B$ advances four lines per access and forms the confident stream,
+which reduces misses by \redMatMulFour and yields \spdMatMulFour$\times$. SRRIP
+improves each of these three kernels by less than 1\%, since their hot lines
+are evicted before they hit. The reference model shows the same trend
+(\pyLoopFour and \pyMrhFour fewer misses on the corresponding traces).
+
+The remaining kernels are unaffected. Scan is a pure stream, so \sys selects
+different victims but every candidate line is already dead. In the other five kernels
+\sys almost never departs from LRU, making two or fewer overrides in
+\zeroOverridePairs of the \numPairs pairs. Random and BFS have no regular
+stride. Stencil and SpMV do stream, but in 4-byte steps, so consecutive
+accesses fall in the same line and the resulting $\delta{=}0$ clears the
+tracker's confidence (\secref{sec:design}). Streams with strides smaller than
+a line therefore never become eligible. This limitation applies to any dense
+array traversal whose elements are smaller than a cache line. The benefit also disappears
+once the working set fits, as in Loop at 8\,KiB and MatMul at 32\,KiB. Over
+all pairs, \sys is faster on \smartWins, slower on \smartLosses, and within
+0.5\% of LRU on \smartNeutral, for a geometric mean of \gmSmartVsLru$\times$
+compared with \gmSrripVsLru$\times$ for SRRIP.
+
+\subsection{Interaction with Stride Prefetching}
+\label{sec:prefetch}
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_prefetch_requests.pdf}
+\vspace{-6.5mm}
+\caption{L1D read requests to memory, normalized to Stride+LRU (solid: demand
+misses that allocate an MSHR, hatched: prefetches). \sys reduces demand misses
+without adding prefetches except on Reverse, where the prefetcher refetches
+lines that \sys evicted.}
+\label{fig:pfreq}
+\vspace{-4mm}
+\end{figure}
+
+Although both mechanisms use stride information, their benefits are largely
+additive.
+Stride+\sys is faster than Stride+LRU by \incMixedFour$\times$ on Mixed,
+\incLoopFour$\times$ on Loop, and \incMatMulFour$\times$ on MatMul. For Mixed
+the improvement over Stride+LRU is larger than the improvement of \sys over
+LRU, since the prefetcher covers the stream ahead of the frontier while \sys
+keeps the hot array resident by evicting lines behind it. Demand misses fall
+from \missSlruMixedFour to \missSsmartMixedFour while the number of prefetches
+issued barely changes (\pfIssuedSlruMixedFour and \pfIssuedSsmartMixedFour),
+which indicates that the speedup comes from better residency. Demand misses
+that allocate an MSHR fall by \mshrMissRedMixedFour, most remaining misses are
+late prefetches, and total read requests drop to \reqRatioMixedFour of the
+Stride+LRU count (\figref{fig:pfreq}). Over all pairs, Stride+\sys is faster
+than Stride+LRU on \pfWins, slower on \pfLosses (all of them Reverse), and
+within 0.5\% on \pfNeutral, with a geometric mean of
+\gmStrideSmartVsStrideLru$\times$.
+
+\subsection{Analysis of the Reverse Slowdown}
+\label{sec:fail}
+In Reverse, \sys runs at \spdReverseFour$\times$ the speed of LRU at 4\,KiB and
+\spdReverseEight$\times$ at 8\,KiB, where it incurs \missRatioReverseEight$\times$
+as many misses even though the 96-line sweep nearly fits. Reuse after each
+change of direction explains only part of this slowdown. In the reference model, the
+same sweep on its own produces no overrides and no slowdown, because when all
+lines in a set belong to one stream the oldest eligible line is also the LRU
+line.
+
+We attribute the difference to the strict priority of eligible lines. In gem5
+a set can also contain lines that unrelated instructions touched earlier, such
+as startup code and stack data. No confident stream owns these lines, so they
+are never eligible, and as long as some sweep line is eligible they are never
+evicted. They effectively occupy ways that the sweep would have used under
+LRU. To test this explanation we reran the unmodified reference model with $k$
+unrelated lines per set touched before the sweep. At 8\,KiB with $k{=}2$, LRU
+incurs \dlLruEightRevTwo misses and \sys incurs \dlSmartEightRevTwo, while with
+$k{=}0$ the two are identical. A sweep that always restarts from the beginning
+with $k{=}2$ costs \dlSmartEightFwdTwo misses under \sys against
+\dlLruEightFwdTwo under LRU. The large slowdown therefore requires the unrelated
+lines, which reduce the usable capacity, together with the reversal, which
+makes the evicted lines the next ones referenced. The prefetcher recovers much
+of the loss (\incReverseEight$\times$ relative to Stride+LRU at 8\,KiB) by
+fetching the evicted lines again, which takes \pfRatioReverseEight$\times$ as
+many prefetches (\figref{fig:pfreq}).
+
+\subsection{Sensitivity to SMART Parameters}
+\label{sec:sens}
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_distance.pdf}
+\vspace{-6.5mm}
+\caption{gem5 speedup over LRU versus the distance threshold $D$ ($E{=}16$,
+$C{=}3$). Speedup is constant until $D$ exceeds the number of sets (dotted),
+and large values of $D$ remove both the gains and the Reverse slowdown.}
+\label{fig:distance}
+\vspace{-4mm}
+\end{figure}
+
+We varied $D$, $C$, and $E$ in \sensRuns additional runs
+(\figref{fig:distance}). The effect of $D$ is quantized by set indexing. Lines
+of a unit-stride stream that map to the same set are a multiple of $S$ lines
+apart, where $S$ is the number of sets, so any $D\le S$ selects the same
+candidates. Accordingly, results do not change for $D\le16$ at 4\,KiB
+($S{=}16$) or for $D\le32$ at 8\,KiB ($S{=}32$). Beyond that point, a larger
+$D$ reduces both the speedups and the slowdowns. At $D{=}32$, Loop drops to
+\distLoopThirtyTwo$\times$ while Reverse at 4\,KiB recovers to
+\distRevFourThirtyTwo$\times$. Eliminating the Reverse slowdown at 8\,KiB
+requires $D{\ge}96$, which also eliminates every gain, so no fixed $D$ suits
+all kernels. Changing $C$ between 2 and 5 alters speedup by at most
+\confSpread, and changing $E$ between 2 and 32 by at most \entrySpread. Each
+kernel has only one or two streaming PCs, so these results say little about
+how large the tracker must be for real programs.

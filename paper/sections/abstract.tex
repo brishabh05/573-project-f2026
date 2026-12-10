@@ -1,0 +1,22 @@
+\begin{abstract}
+Recency-based replacement cannot distinguish a cache line that a stream has
+already consumed from a line that a working set will reuse. We observe that a
+confident strided stream exposes its \emph{frontier}, the most recent block it
+referenced. Resident lines far behind the frontier are likely dead, while lines
+ahead of it are likely to be referenced soon. This paper proposes Spatial
+Momentum-Aware Replacement (\sys), which tracks the stride and frontier of
+each load PC and, on a miss, evicts the least recently used line that lies
+behind its owner's frontier.
+Our evaluation with \numRuns native gem5 simulations and a 4\,KiB L1D shows
+that \sys reduces misses by \redLoopFour for a cyclic loop
+(\spdLoopFour$\times$ speedup) and by \redMixedFour for a kernel that mixes a
+hot array with a scan (\spdMixedFour$\times$). When paired with a stride
+prefetcher, \sys outperforms the prefetcher with LRU by up to
+\incMixedFour$\times$ without issuing additional prefetches. However, a sweep
+that reverses direction slows down by up to 1.5$\times$, and the geometric mean
+speedup over all \numPairs workload and capacity pairs is
+\gmSmartVsLru$\times$. We trace this slowdown to the strict priority of
+eligible lines, which allows unowned dead lines to remain resident. These results indicate that stream direction is a useful input
+to replacement when it is weighed against recency and disabled for streams
+that change direction.
+\end{abstract}

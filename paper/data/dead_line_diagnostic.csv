@@ -1,0 +1,13 @@
+size_kib,trace,dead_lines_per_set,accesses,lru_misses,smar_misses,smar_overrides
+4,reversing,0,7640,2624,2624,0
+4,reversing,1,7656,2640,3904,3840
+4,reversing,2,7672,2656,5184,5120
+4,forward_rescan,0,7640,7640,3888,2489
+4,forward_rescan,1,7656,7656,3904,2537
+4,forward_rescan,2,7672,7672,3936,2570
+8,reversing,0,7640,96,96,0
+8,reversing,1,7672,128,128,0
+8,reversing,2,7704,160,2688,2560
+8,forward_rescan,0,7640,96,96,0
+8,forward_rescan,1,7672,128,128,0
+8,forward_rescan,2,7704,160,192,32

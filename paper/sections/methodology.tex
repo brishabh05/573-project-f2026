@@ -1,0 +1,38 @@
+\section{Methodology}
+\label{sec:method}
+
+\paragraph{Implementations.}
+A trace-driven Python reference model implements the same tracker and rule and
+isolates replacement decisions on 12 controlled traces with 2 to 16\,KiB
+caches (\pyRows measurements). The native implementation is a gem5 replacement
+policy~\cite{binkert2011gem5} of about 300 lines of C++. A one-line hook in the
+tag lookup passes each demand access and its PC to the policy before the tag
+check, so the tracker observes hits and misses in program order.
+
+\paragraph{System and workloads.}
+We run gem5 26.0 in syscall emulation mode with an x86
+\texttt{TimingSimpleCPU} at 2\,GHz and a 32\,KiB 4-way instruction cache. The
+L1D is 4-way with 64\,B lines, 2-cycle tag and data latencies, and 4 MSHRs,
+and it connects directly to DDR3-1600 memory with no L2. We use small L1D
+capacities (2 to 16\,KiB for the synthetic kernels and 4 or 32\,KiB for the
+algorithmic kernels) so that the kernels experience cache pressure. We
+compare LRU, SRRIP with 2-bit counters and hit priority, and \sys, and we also
+pair LRU and \sys with the PC-based \texttt{StridePrefetcher} from gem5 using
+its default settings (degree 4 with 64 table entries). In the synthetic kernel Mixed, a 32-line hot array is read in shuffled order
+between segments of a 96-line scan. Loop repeatedly walks 80 lines, Random
+reads 256 lines in random order, and Scan reads each line once. In Reverse a
+single load sweeps 96 lines forward and then backward. Stencil is a
+one-dimensional three-point stencil over 4-byte elements. The algorithmic kernels are a 64$\times$64 matrix multiplication in
+\textit{ijk} order (MatMul), a CSR sparse matrix-vector product with 1024 rows
+(SpMV), and breadth-first search over 2048 vertices (BFS). All are static x86-64
+binaries compiled with \texttt{-O2}, and the measured time includes
+initialization.
+
+\paragraph{Validation and metrics.}
+The simulation scripts verify that every configuration of a kernel retires
+the same number of instructions as LRU, and the algorithmic kernels must also produce their
+expected checksums. With its eligibility rule disabled, \sys reproduces the
+cycles, hits, and misses of LRU exactly. We report L1D demand misses and
+speedup, defined as LRU cycles divided by policy cycles. The \numRuns runs used here agree to within \rerunMaxSpeedupDev in speedup
+with an earlier set of \rerunRuns runs without prefetching. Geometric means give equal weight to each of the
+\numPairs workload and capacity pairs.
