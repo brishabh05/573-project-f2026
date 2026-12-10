@@ -1,0 +1,1 @@
+/home/rrfeng/gem5/build/X86/gem5.opt --outdir=/home/rrfeng/573-project-f2026/smar_project/results/raw/reproduced_matrix/random_8KiB_stride_smar /home/rrfeng/573-project-f2026/smar_project/gem5/gem5_smar.py /home/rrfeng/573-project-f2026/smar_project/benchmarks/benchmark_suite --policy stride_smar --size 8KiB --workload random

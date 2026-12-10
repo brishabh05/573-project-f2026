@@ -21,13 +21,13 @@ def read(path):
 rows=read(a.matrix); smoke=read(a.smoke)
 workloads=["mixed","loop","scan","random","reverse","stencil"]
 labels=["Mixed hot + scan","Cyclic loop","Sequential scan","Random","Reversing","Stencil"]
-sizes=[2,4,8,16]; policies=["lru","srrip","smar"]
-display={"lru":"LRU","srrip":"SRRIP","smar":"SMAR"}
-colors={"lru":"#64748b","srrip":"#d97706","smar":"#007f83"}
-markers={"lru":"o","srrip":"s","smar":"D"}
-styles={"lru":"--","srrip":":","smar":"-"}
+sizes=[2,4,8,16]; policies=["lru","srrip","smar","stride_lru","stride_smar"]
+display={"lru":"LRU","srrip":"SRRIP","smar":"SMAR","stride_lru":"Stride+LRU","stride_smar":"Stride+SMAR"}
+colors={"lru":"#64748b","srrip":"#d97706","smar":"#007f83","stride_lru":"#7c3aed","stride_smar":"#0891b2"}
+markers={"lru":"o","srrip":"s","smar":"D","stride_lru":"^","stride_smar":"P"}
+styles={"lru":"--","srrip":":","smar":"-","stride_lru":"-.","stride_smar":"-"}
 lookup={(r["workload"],int(r["capacity_kib"]),r["policy"]):r for r in rows}
-assert len(rows)==len(lookup)==72
+assert len(rows)==len(lookup)==120
 assert set(lookup)=={(w,s,p) for w in workloads for s in sizes for p in policies}
 def val(w,s,p,k):return float(lookup[w,s,p][k])
 for w in workloads:
@@ -57,10 +57,10 @@ def grid(ax,axis="x"):
 
 # Figure 1: absolute miss rates, all policies, exact values.
 fig,ax=plt.subplots(figsize=(7.7,4.4))
-y=np.arange(len(workloads)); h=.22
+y=np.arange(len(workloads)); h=.14
 for i,p in enumerate(policies):
     v=[100*val(w,4,p,"miss_rate") for w in workloads]
-    bars=ax.barh(y+(i-1)*h,v,h,color=colors[p],label=display[p])
+    bars=ax.barh(y+(i-(len(policies)-1)/2)*h,v,h,color=colors[p],label=display[p])
     for b,x in zip(bars,v):
         ax.text(x+.25,b.get_y()+h/2,f"{x:.1f}%",ha="left",va="center",fontsize=8,color="#334155")
 ax.set_yticks(y,labels);ax.invert_yaxis();ax.set_xlim(0,27)
@@ -71,17 +71,22 @@ grid(ax);fig.tight_layout();save(fig,"01_miss_rates_4k")
 
 # Figure 2: speedup, divergence from normalized LRU baseline.
 fig,ax=plt.subplots(figsize=(7.7,3.9))
-h=.31
-for i,p in enumerate(["srrip","smar"]):
-    v=[val(w,4,p,"speedup") for w in workloads]
-    for j,x in enumerate(v):
-        yy=j+(i-.5)*h
+h=.18
+comparison_policies=["srrip","smar","stride_lru","stride_smar"]
+speedups = np.array([[val(w, 4, p, "speedup") for w in workloads] for p in comparison_policies])
+for i,p in enumerate(comparison_policies):
+    for j,x in enumerate(speedups[i]):
+        yy=j+(i-(len(comparison_policies)-1)/2)*h
         ax.barh(yy,x-1,left=1,height=h*.84,color=colors[p],label=display[p] if j==0 else None)
         if abs(x-1)<.004:
             ax.scatter([1],[yy],marker=markers[p],s=20,color=colors[p],zorder=4)
         ax.text(x+(.012 if x>=1 else -.012),yy,f"{x:.2f}×",va="center",ha="left" if x>=1 else "right",fontsize=8,color=colors[p],fontweight="bold" if p=="smar" else "normal")
 ax.axvline(1,color=colors["lru"],linewidth=1.2,linestyle="--")
-ax.set_yticks(y,labels);ax.invert_yaxis();ax.set_xlim(.68,1.48)
+ax.set_yticks(y,labels);ax.invert_yaxis()
+left = min(1, speedups.min())
+right = max(1, speedups.max())
+padding = max(.08, .08*(right-left))
+ax.set_xlim(left-padding, right+padding)
 ax.set_xlabel("Speedup over LRU (LRU cycles / policy cycles)")
 ax.set_title("Simulated execution speedup at 4 KiB",loc="left",pad=28)
 ax.legend(loc="upper left",bbox_to_anchor=(0,1.055),ncols=2,borderaxespad=0)
@@ -142,13 +147,15 @@ fig.tight_layout();save(fig,"05_speedup_capacity")
 
 # Compact reproducible table for analysis.
 with open(out/"summary_4k.csv","w",newline="") as f:
-    wr=csv.writer(f);wr.writerow(["workload","LRU misses","SRRIP misses","SMAR misses","SMAR relative miss reduction","SMAR speedup vs LRU","SMAR speedup vs SRRIP","SMAR overrides"])
+    wr=csv.writer(f);wr.writerow(["workload","LRU misses","SRRIP misses","SMAR misses","Stride+LRU misses","Stride+SMAR misses","SMAR relative miss reduction","SMAR speedup vs LRU","SMAR speedup vs SRRIP","Stride+SMAR relative miss reduction vs Stride+LRU","Stride+SMAR speedup vs Stride+LRU","SMAR overrides"])
     for w in workloads:
-        wr.writerow([w,*[int(val(w,4,p,"misses")) for p in policies],val(w,4,"smar","relative_miss_reduction"),val(w,4,"smar","speedup"),val(w,4,"srrip","cycles")/val(w,4,"smar","cycles"),int(val(w,4,"smar","overrides"))])
+        wr.writerow([w,*[int(val(w,4,p,"misses")) for p in policies],val(w,4,"smar","relative_miss_reduction"),val(w,4,"smar","speedup"),val(w,4,"srrip","cycles")/val(w,4,"smar","cycles"),val(w,4,"stride_smar","relative_miss_reduction_vs_stride_lru"),val(w,4,"stride_smar","speedup_vs_stride_lru"),int(val(w,4,"smar","overrides"))])
 ss={r["policy"]:r for r in smoke}
-assert len(smoke)==4
+assert len(smoke)==6
 assert all(ss["lru"][k]==ss["ablation"][k] for k in ["cycles","hits","misses","instructions","checksum"])
 assert int(ss["ablation"]["overrides"])==0
 smar=[r for r in rows if r["policy"]=="smar"]
 gm=math.exp(sum(math.log(float(r["speedup"])) for r in smar)/len(smar))
-print(f"Validated {len(rows)} matrix rows and {len(smoke)} smoke rows; SMAR unweighted geometric mean speedup = {gm:.6f}")
+stride_smar=[r for r in rows if r["policy"]=="stride_smar"]
+stride_gm=math.exp(sum(math.log(float(r["speedup_vs_stride_lru"])) for r in stride_smar)/len(stride_smar))
+print(f"Validated {len(rows)} matrix rows and {len(smoke)} smoke rows; SMAR geometric speedup vs LRU = {gm:.6f}; Stride+SMAR vs Stride+LRU = {stride_gm:.6f}")
