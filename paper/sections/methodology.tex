@@ -16,9 +16,12 @@ L1D is 4-way with 64\,B lines, 2-cycle tag and data latencies, and 4 MSHRs,
 and it connects directly to DDR3-1600 memory with no L2. We use small L1D
 capacities (2 to 16\,KiB for the synthetic kernels and 4 or 32\,KiB for the
 algorithmic kernels) so that the kernels experience cache pressure. We
-compare LRU, SRRIP with 2-bit counters and hit priority, and \sys, and we also
-pair LRU and \sys with the PC-based \texttt{StridePrefetcher} from gem5 using
-its default settings (degree 4 with 64 table entries). In the synthetic kernel Mixed, a 32-line hot array is read in shuffled order
+compare LRU, SRRIP with 2-bit counters and hit priority, and \sys.
+Two more configurations, Stride+LRU and Stride+\sys, attach the PC-based
+\texttt{StridePrefetcher} from gem5 to the L1D with its default settings. It
+tracks load and store PCs in a 64-entry, 4-way table with 3-bit confidence
+counters, issues 4 prefetches into the L1D once a stride is confirmed, and is
+triggered only by misses and by the first hit to a prefetched line. In the synthetic kernel Mixed, a 32-line hot array is read in shuffled order
 between segments of a 96-line scan. Loop repeatedly walks 80 lines, Random
 reads 256 lines in random order, and Scan reads each line once. In Reverse a
 single load sweeps 96 lines forward and then backward. Stencil is a
@@ -33,6 +36,7 @@ The simulation scripts verify that every configuration of a kernel retires
 the same number of instructions as LRU, and the algorithmic kernels must also produce their
 expected checksums. With its eligibility rule disabled, \sys reproduces the
 cycles, hits, and misses of LRU exactly. We report L1D demand misses and
-speedup, defined as LRU cycles divided by policy cycles. The \numRuns runs used here agree to within \rerunMaxSpeedupDev in speedup
+speedup, defined as LRU cycles divided by policy cycles, and we also report
+speedup relative to Stride+LRU for the prefetching configurations. The \numRuns runs used here agree to within \rerunMaxSpeedupDev in speedup
 with an earlier set of \rerunRuns runs without prefetching. Geometric means give equal weight to each of the
 \numPairs workload and capacity pairs.

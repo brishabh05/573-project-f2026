@@ -13,10 +13,9 @@ using per-PC history or set dueling against LRU~\cite{qureshi2007dip}.
 
 Our evaluation also has limitations. The kernels are small and run on an
 in-order CPU that stalls for a full DRAM access on every miss, so the speedups
-are larger than an out-of-order core with an L2 would see. Each kernel has one
-or two streaming PCs, so the tracker is never under pressure. We compared
-against LRU and SRRIP only. SHiP~\cite{wu2011ship} and
+are larger than an out-of-order core with an L2 would see. We compared
+against LRU and SRRIP only, with a single stride prefetcher at its default
+settings. SHiP~\cite{wu2011ship} and
 DRRIP~\cite{jaleel2010rrip} are available in gem5 and are the most important
-missing baselines, along with Hawkeye~\cite{jain2016hawkeye}. Storage and
-timing costs are estimates, and the explanation of the Reverse slowdown rests
-on a reference-model experiment.
+missing baselines, along with Hawkeye~\cite{jain2016hawkeye}. The explanation of
+the Reverse slowdown rests on a reference-model experiment.

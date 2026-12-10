@@ -14,7 +14,7 @@ geometric mean covers all \numPairs workload and capacity pairs.}
 \vspace{-3mm}
 \end{figure*}
 
-Level-one data caches are small, so each eviction decision matters. LRU predicts reuse from recency alone
+LRU predicts reuse from recency alone
 and performs poorly when a stream of lines that are used once interleaves with
 a reused working set, because every streamed line looks recently used at the
 moment it is least valuable. Insertion policies such as DIP~\cite{qureshi2007dip}

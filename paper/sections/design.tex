@@ -33,10 +33,7 @@ evicts the LRU line, and invalid ways are always filled first, so an irregular
 or expired stream leaves the cache behaving exactly like LRU. Eligibility also
 takes strict priority over age, meaning an eligible line is chosen even when an
 ineligible line is much older. \secref{sec:fail} shows that this priority
-causes the largest slowdowns we observe. The tracker resembles the reference
-prediction table of a stride prefetcher~\cite{chen1995rpt}. The prefetcher
-uses the stride to fetch lines ahead of the frontier, while \sys uses it to
-rank resident lines behind the frontier.
+causes the largest slowdowns we observe.
 
 \paragraph{Cost.}
 We have not synthesized the design, so these costs are estimates. Victim

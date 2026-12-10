@@ -2,30 +2,34 @@
 """Snapshot every measurement the paper uses into paper/data/.
 
 Sources (nothing is modified in either place):
-  * main branch:  smar_project/results/processed/metrics/*.csv
-      - Python reference-model sweep, gem5 sensitivity sweeps, ablation.
-  * branch origin/user/rrfeng/stride-prefetcher (commit 05198a1, not merged):
+  * commit 3b49cac (main before the prefetcher merge):
+      smar_project/results/processed/metrics/*.csv
+      - Python reference-model sweep, gem5 sensitivity sweeps, ablation, and
+        the original three-policy gem5 matrix.
+  * commit 05198a1 (stride-prefetcher work, merged into main as 914a85f):
       smar_project/results/raw/reproduced_{matrix,algorithms,smoke}/
       - A complete re-run of the gem5 matrix with five configurations
         (LRU, SRRIP, SMAR, Stride+LRU, Stride+SMAR).  Prefetcher statistics are
         read directly from each run's stats.txt.
 
 The paper's headline gem5 comparisons use the re-run (single consistent
-dataset with all five configurations).  The main-branch matrix is kept for a
+dataset with all five configurations).  The original matrix is kept for a
 run-to-run consistency check (see check_consistency in make_figures.py).
 
 Usage (from the repository root or anywhere inside it):
     python3 paper/scripts/import_data.py
 """
 import csv
-import shutil
 import subprocess
 from pathlib import Path
 
 REPO = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip())
 OUT = REPO / "paper" / "data"
-BRANCH = "origin/user/rrfeng/stride-prefetcher"
-MAIN_METRICS = REPO / "smar_project" / "results" / "processed" / "metrics"
+# Both inputs are pinned to commits so that later changes to main (for example
+# the prefetcher merge, which replaced the processed CSVs) do not alter the data.
+BRANCH = "05198a1"
+MAIN_COMMIT = "3b49cac"
+MAIN_METRICS = "smar_project/results/processed/metrics"
 
 PF_KEYS = {
     "pf_issued": "system.dcache.prefetcher.pfIssued",
@@ -42,8 +46,8 @@ CACHE_KEYS = {
 }
 
 
-def git_show(path):
-    return subprocess.check_output(["git", "-C", str(REPO), "show", f"{BRANCH}:{path}"], text=True)
+def git_show(path, rev=BRANCH):
+    return subprocess.check_output(["git", "-C", str(REPO), "show", f"{rev}:{path}"], text=True)
 
 
 def parse_stats(text):
@@ -62,10 +66,10 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     commit = subprocess.check_output(["git", "-C", str(REPO), "rev-parse", "--short", BRANCH], text=True).strip()
 
-    # 1. Main-branch processed metrics (copied verbatim).
+    # 1. Original processed metrics (copied verbatim).
     for name in ["python_metrics.csv", "gem5_matrix.csv", "gem5_algorithms.csv", "gem5_ablation.csv",
                  "gem5_sensitivity.csv", "gem5_sensitivity_extended.csv"]:
-        shutil.copy(MAIN_METRICS / name, OUT / f"main_{name}")
+        (OUT / f"main_{name}").write_text(git_show(f"{MAIN_METRICS}/{name}", MAIN_COMMIT))
 
     # 2. Five-configuration re-run from the stride-prefetcher branch, augmented
     #    with per-run cache/prefetcher statistics from stats.txt.
@@ -77,7 +81,7 @@ def main():
             st = parse_stats(git_show(f"{base}/{run}/stats.txt"))
             for k, key in {**CACHE_KEYS, **PF_KEYS}.items():
                 r[k] = st.get(key, "")
-            r["source"] = f"{BRANCH}@{commit}:{base}/{run}"
+            r["source"] = f"{commit}:{base}/{run}"
         with open(OUT / f"stride_{group}.csv", "w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=list(rows[0]))
             w.writeheader()
@@ -89,8 +93,8 @@ def main():
     block = cfg.split("[system.dcache.prefetcher]")[1].split("\n\n")[0]
     (OUT / "stride_prefetcher_config.ini").write_text("[system.dcache.prefetcher]" + block + "\n")
     (OUT / "PROVENANCE.txt").write_text(
-        f"main_*.csv   <- {MAIN_METRICS.relative_to(REPO)} on the main branch\n"
-        f"stride_*.csv <- {BRANCH} (commit {commit}), results/raw/reproduced_*/metrics.csv\n"
+        f"main_*.csv   <- {MAIN_METRICS} at commit {MAIN_COMMIT}\n"
+        f"stride_*.csv <- commit {commit}, results/raw/reproduced_*/metrics.csv\n"
         f"                plus demand-MSHR and prefetcher counters parsed from each run's stats.txt\n"
         "dead_line_diagnostic.csv <- paper/scripts/dead_line_diagnostic.py (Python reference model)\n")
     print("done")

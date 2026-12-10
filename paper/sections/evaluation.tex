@@ -14,11 +14,10 @@ of the victims \sys selects differ from the LRU victim. In MatMul the walk down
 a column of $B$ advances four lines per access and forms the confident stream,
 which reduces misses by \redMatMulFour and yields \spdMatMulFour$\times$. SRRIP
 improves each of these three kernels by less than 1\%, since their hot lines
-are evicted before they hit. The reference model shows the same trend
-(\pyLoopFour and \pyMrhFour fewer misses on the corresponding traces).
+are evicted before they hit.
 
-The remaining kernels are unaffected. Scan is a pure stream, so \sys selects
-different victims but every candidate line is already dead. In the other five kernels
+The remaining kernels are unaffected. In Scan every candidate line is already
+dead, and in the other five kernels
 \sys almost never departs from LRU, making two or fewer overrides in
 \zeroOverridePairs of the \numPairs pairs. Random and BFS have no regular
 stride. Stencil and SpMV do stream, but in 4-byte steps, so consecutive
@@ -53,11 +52,15 @@ the improvement over Stride+LRU is larger than the improvement of \sys over
 LRU, since the prefetcher covers the stream ahead of the frontier while \sys
 keeps the hot array resident by evicting lines behind it. Demand misses fall
 from \missSlruMixedFour to \missSsmartMixedFour while the number of prefetches
-issued barely changes (\pfIssuedSlruMixedFour and \pfIssuedSsmartMixedFour),
-which indicates that the speedup comes from better residency. Demand misses
+issued barely changes (\pfIssuedSlruMixedFour and \pfIssuedSsmartMixedFour), so
+the speedup comes from better residency. Demand misses
 that allocate an MSHR fall by \mshrMissRedMixedFour, most remaining misses are
 late prefetches, and total read requests drop to \reqRatioMixedFour of the
-Stride+LRU count (\figref{fig:pfreq}). Over all pairs, Stride+\sys is faster
+Stride+LRU count (\figref{fig:pfreq}). In Loop, \sys also reduces the
+prefetches issued from \pfIssuedSlruLoopFour to \pfIssuedSsmartLoopFour.
+Lines from the previous iteration now hit, and hits on lines that were already
+referenced do not trigger the prefetcher, so total requests fall to
+\reqRatioLoopFour of Stride+LRU. Over all pairs, Stride+\sys is faster
 than Stride+LRU on \pfWins, slower on \pfLosses (all of them Reverse), and
 within 0.5\% on \pfNeutral, with a geometric mean of
 \gmStrideSmartVsStrideLru$\times$.
@@ -114,5 +117,5 @@ $D$ reduces both the speedups and the slowdowns. At $D{=}32$, Loop drops to
 requires $D{\ge}96$, which also eliminates every gain, so no fixed $D$ suits
 all kernels. Changing $C$ between 2 and 5 alters speedup by at most
 \confSpread, and changing $E$ between 2 and 32 by at most \entrySpread. Each
-kernel has only one or two streaming PCs, so these results say little about
-how large the tracker must be for real programs.
+kernel has only one or two streaming PCs, so these sweeps do not stress the
+tracker.

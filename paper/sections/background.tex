@@ -58,8 +58,7 @@ clearest for cyclic loops. When an 80-line loop runs in a 64-line cache, the
 lines from the previous iteration lie ahead of the frontier and are the next
 ones needed. LRU evicts exactly those lines and therefore misses on every
 access.
-Evicting lines behind the frontier protects the remainder of the loop, an
-effect similar to BIP insertion~\cite{qureshi2007dip}. In the reference model,
+In the reference model,
 \sys lowers this loop's miss rate from \pyLoopLruMR to \pyLoopSmartMR. The
 same reasoning identifies the main risk of the approach. A line behind the
 frontier is dead only if the stream does not return to it, and a sweep that changes
